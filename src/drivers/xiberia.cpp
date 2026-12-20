@@ -24,19 +24,11 @@ bool ParseK03s(const std::vector<BYTE>& r, DeviceStatus& s) {
 }
 
 bool ParseT7(const std::vector<BYTE>& r, DeviceStatus& s) {
-    if (r.size() != 64 || r[0] != 0x55) return false;
-    // 过滤原样回显的 55 65 00 查询包
-    if (r[1] == 0x65 && r[2] == 0x00) return false;
-
-    // 实测 T7 电量在 r[5]：55 10 01 0b 01 64 ...
-    if (r[1] == 0x10 && r[5] <= 100) {
-        s.percent = r[5];
-        s.asleep = false;
-        return true;
-    }
-    // 兜底：部分固件/唤醒瞬间电量可能在 r[3]
-    if (r[3] <= 100 && r[3] > 0) {
-        s.percent = r[3];
+    if (r.size() != 64 || r[0] != 0x55 || r[1] != 0x10) return false;
+    // 动态实测 r[7] 随电量变化：96%->0x5f(95), 92%->0x5c(92)
+    // r[5] 固定为 0x64(100)，不能用
+    if (r[7] <= 100) {
+        s.percent = r[7];
         s.asleep = false;
         return true;
     }
