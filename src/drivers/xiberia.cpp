@@ -44,12 +44,12 @@ void PollXiberia(PollContext& ctx) {
             return c.page() == 0xFF90 && c.usage() == 1 &&
                    c.inLen() == 64 && c.outLen() == 64;
         })) {
-            DeviceStatus s;
+                        DeviceStatus s;
             s.key = L"xiberia:t7:f008";
             s.name = L"cro ciris T7";
             s.kind = DeviceKind::Headset;
             s.via = L"2.4 GHz receiver";
-            s.asleep = true;
+            s.asleep = false;   // 接收器在就正常显示，不灰显
             s.graceSec = 1800;
 
             HidDev d;
@@ -59,14 +59,25 @@ void PollXiberia(PollContext& ctx) {
                 request[0] = 0x55;
                 request[1] = 0x65;
                 request[2] = 0x00;
-                const auto deadline = GetTickCount64() + kTimeoutMs;
-                bool written = false;
-                int n = d.WriteAndRead(request, reply, kTimeoutMs, &written);
-                for (int count = 0; written && n > 0 && count < 32; ++count) {
-                    if (ParseT7(reply, s)) break;
-                    const auto now = GetTickCount64();
-                    if (now >= deadline || count == 31) break;
-                    n = d.Read(reply, static_cast<int>(deadline - now));
+
+                for (int attempt = 0; attempt < 3; ++attempt) {
+                    bool written = false;
+                    int n = d.WriteAndRead(request, reply, kTimeoutMs, &written);
+                    const auto deadline = GetTickCount64() + kTimeoutMs;
+
+                    for (int count = 0; written && n > 0 && count < 16; ++count) {
+                        if (ParseT7(reply, s)) break;
+                        // 如果收到的是 55 65 回显，重新发一次查询
+                        if (reply.size() >= 2 && reply[0] == 0x55 && reply[1] == 0x65) {
+                            written = false;
+                            n = d.WriteAndRead(request, reply, kTimeoutMs, &written);
+                            continue;
+                        }
+                        const auto now = GetTickCount64();
+                        if (now >= deadline || count == 15) break;
+                        n = d.Read(reply, static_cast<int>(deadline - now));
+                    }
+                    if (s.percent >= 0) break;
                 }
             }
             ctx.Add(s, kVid, kPidT7);
